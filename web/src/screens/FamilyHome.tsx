@@ -9,7 +9,10 @@ import Header from '../components/Header.tsx'
 import Calendar from '../components/Calendar.tsx'
 import Section from '../components/Section.tsx'
 import NotificationSetting from '../components/NotificationSetting.tsx'
-import { HeroSkeleton, NotYetCircle, TakenCircle } from '../components/Hero.tsx'
+import { HeroSkeleton, NotYetCircle, PausedCircle, RestCircle, TakenCircle } from '../components/Hero.tsx'
+import PillCard from '../components/PillCard.tsx'
+import { pillState } from '../../../shared/pill.ts'
+import { todayJST } from '../time.ts'
 
 type Props = { state: Extract<LocalState, { mode: 'family' }>; onChange: (s: LocalState | null) => void }
 
@@ -18,6 +21,13 @@ export default function FamilyHome({ state, onChange }: Props) {
   const cal = useMonthRecords({ shareCode: state.shareCode })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const name = data?.name ?? state.patientName
+  const today = data?.today.date ?? todayJST()
+  const pst = pillState(data?.pill, today)
+  const calendarMark = (date: string) => {
+    if (date > today) return null
+    const st = pillState(data?.pill, date)
+    return st?.kind === 'rest' ? '休薬' : st?.kind === 'paused' ? 'お休み' : null
+  }
 
   const reset = async () => {
     if (!confirm('この端末の設定を初期化して最初の画面に戻りますか？')) return
@@ -32,10 +42,22 @@ export default function FamilyHome({ state, onChange }: Props) {
 
       {error && <Alert severity="error" action={<Button onClick={reload}>再読込</Button>}>{error}</Alert>}
 
-      {!data ? <HeroSkeleton /> : data.today.taken ? <TakenCircle takenAt={data.today.takenAt} /> : <NotYetCircle />}
+      {!data ? (
+        <HeroSkeleton />
+      ) : data.today.taken ? (
+        <TakenCircle takenAt={data.today.takenAt} />
+      ) : pst?.kind === 'rest' ? (
+        <RestCircle day={pst.day} total={pst.total} />
+      ) : pst?.kind === 'paused' ? (
+        <PausedCircle />
+      ) : (
+        <NotYetCircle />
+      )}
+
+      {pst && <PillCard state={pst} />}
 
       <Card sx={{ p: 1.5 }}>
-        <Calendar month={cal.month} records={cal.records} loading={cal.loading} onMonthChange={cal.setMonth} />
+        <Calendar mark={calendarMark} month={cal.month} records={cal.records} loading={cal.loading} onMonthChange={cal.setMonth} />
       </Card>
 
       <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} fullWidth>

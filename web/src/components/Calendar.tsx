@@ -14,10 +14,12 @@ type Props = {
   onMonthChange: (m: string) => void
   /** 日付タップ（今日以前のみ呼ばれる）。未指定ならタップ不可 */
   onDayClick?: (date: string) => void
+  /** 記録のない日に表示するラベル（休薬・お休みなど） */
+  mark?: (date: string) => string | null
 }
 
 /** TimeTree 風の月カレンダー。飲んだ日は薄く色付け＋時刻を表示 */
-export default function Calendar({ month, records, loading, onMonthChange, onDayClick }: Props) {
+export default function Calendar({ month, records, loading, onMonthChange, onDayClick, mark }: Props) {
   const theme = useTheme()
   const today = todayJST()
   const [y, m] = month.split('-').map(Number)
@@ -89,6 +91,7 @@ export default function Calendar({ month, records, loading, onMonthChange, onDay
           const takenAt = records?.[c.date]
           const isToday = c.date === today
           const isFuture = c.date > today
+          const label = !takenAt && mark ? mark(c.date) : null
           return (
             <Box
               key={c.date}
@@ -101,7 +104,7 @@ export default function Calendar({ month, records, loading, onMonthChange, onDay
                 px: 0.5,
                 pt: 0.5,
                 opacity: c.inMonth ? 1 : 0.35,
-                bgcolor: takenAt ? alpha(theme.palette.primary.main, 0.1) : 'transparent',
+                bgcolor: takenAt ? alpha(theme.palette.primary.main, 0.1) : label ? 'rgba(28,36,35,0.05)' : 'transparent',
                 transition: 'background-color .3s',
               }}
             >
@@ -130,6 +133,9 @@ export default function Calendar({ month, records, loading, onMonthChange, onDay
               >
                 {c.day}
               </Box>
+              {label && (
+                <Typography sx={{ mt: 0.5, textAlign: 'center', fontSize: 10, color: 'text.secondary' }}>{label}</Typography>
+              )}
               {takenAt && (
                 <Box
                   sx={{

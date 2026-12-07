@@ -82,3 +82,15 @@ export function RestCircle({ day, total, caption }: { day: number; total: number
     </Wrap>
   )
 }
+
+/** 服用お休み中 */
+export function PausedCircle({ caption }: { caption?: React.ReactNode }) {
+  return (
+    <Wrap caption={caption}>
+      <Stack sx={{ ...circle, alignItems: 'center', justifyContent: 'center', gap: 0.5, bgcolor: colors.rest }}>
+        <Typography sx={{ fontSize: 26, fontWeight: 700 }}>お休み中</Typography>
+        <Typography variant="body2" color="text.secondary">通知は止まっています</Typography>
+      </Stack>
+    </Wrap>
+  )
+}

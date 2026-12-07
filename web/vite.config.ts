@@ -5,4 +5,6 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // ../shared（worker と共通のコード）を開発サーバーから読めるように
+  server: { fs: { allow: ['..'] } },
 })

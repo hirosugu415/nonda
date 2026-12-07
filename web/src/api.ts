@@ -1,4 +1,5 @@
 // Cloudflare Worker の API を呼ぶ関数群
+import type { PillConfig } from '../../shared/pill.ts'
 export const API_URL = (import.meta.env.VITE_API_URL as string).replace(/\/$/, '')
 
 export interface DayRecord {
@@ -11,6 +12,7 @@ export interface StatusResponse {
   name: string
   times: string[] // "HH:MM"
   shareCode?: string // 本人にのみ返る
+  pill?: PillConfig | null
   today: DayRecord
   history: DayRecord[] // 直近（今日を含む）新しい順
 }
@@ -38,6 +40,7 @@ export const api = {
   /** 任意の日（今日以前）の記録を設定。time=null で削除 */
   record: (userId: string, date: string, time: string | null) =>
     call<{ ok: true; takenAt: string | null }>('/api/record', { userId, date, time }),
+  setPill: (userId: string, pill: PillConfig | null) => call<{ ok: true }>('/api/pill', { userId, pill }),
   untake: (userId: string) => call<{ ok: true }>('/api/untake', { userId }),
   subscribe: (
     who: { role: 'patient'; userId: string } | { role: 'family'; shareCode: string },

@@ -16,6 +16,11 @@ import NotificationSetting from '../components/NotificationSetting.tsx'
 import TimesEditor, { normalizeTimes } from '../components/TimesEditor.tsx'
 import { HeroSkeleton, TakeButton, TakenCircle } from '../components/Hero.tsx'
 import DayDialog from '../components/DayDialog.tsx'
+import PillCard from '../components/PillCard.tsx'
+import PillSettings from '../components/PillSettings.tsx'
+import { PausedCircle, RestCircle } from '../components/Hero.tsx'
+import { addDays, cancelBreak, pause, pillState, resume, startBreak, BREAK_ALLOWED_FROM, BREAK_DAYS, type PillConfig } from '../../../shared/pill.ts'
+import { formatDate, todayJST } from '../time.ts'
 
 type Props = { state: Extract<LocalState, { mode: 'patient' }>; onChange: (s: LocalState | null) => void }
 
@@ -26,6 +31,49 @@ export default function PatientHome({ state, onChange }: Props) {
   const [toast, setToast] = useState<string>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dayOpen, setDayOpen] = useState<string | null>(null)
+
+  const today = data?.today.date ?? todayJST()
+  const pill = data?.pill ?? null
+  const pst = pillState(pill, today)
+  // 今日すでに飲んでいれば、休薬・お休みは明日から
+  const fromDay = data?.today.taken ? addDays(today, 1) : today
+
+  // ピル設定の更新（楽観的）
+  const updatePill = async (next: PillConfig | null, msg?: string) => {
+    if (!data) return
+    const before = data
+    setData({ ...data, pill: next })
+    try {
+      await api.setPill(state.userId, next)
+      if (msg) setToast(msg)
+    } catch (e) {
+      setData(before)
+      setToast(`保存できませんでした：${(e as Error).message}`)
+      throw e
+    }
+  }
+
+  const pillActions = pill && {
+    onBreak: () => {
+      if (pst?.kind !== 'active') return
+      const q = pst.canBreak
+        ? `${formatDate(fromDay)}から${BREAK_DAYS}日間休薬しますか？`
+        : `まだ連続${pst.runDay}日目です（通常は${BREAK_ALLOWED_FROM}日目から）。${formatDate(fromDay)}から${BREAK_DAYS}日間休薬しますか？`
+      if (confirm(q)) updatePill(startBreak(pill, fromDay), '休薬を設定しました').catch(() => {})
+    },
+    onCancelBreak: () => {
+      if (confirm('休薬を取り消しますか？')) updatePill(cancelBreak(pill), '休薬を取り消しました').catch(() => {})
+    },
+    onResume: () => {
+      if (confirm('今日から服用を再開しますか？（シートの続きから）')) updatePill(resume(pill, today), '再開しました').catch(() => {})
+    },
+  }
+
+  const calendarMark = (date: string) => {
+    if (date > today) return null
+    const s = pillState(pill, date)
+    return s?.kind === 'rest' ? '休薬' : s?.kind === 'paused' ? 'お休み' : null
+  }
 
   // カレンダーから任意の日の記録を設定
   const saveDay = async (date: string, time: string | null) => {
@@ -84,6 +132,10 @@ export default function PatientHome({ state, onChange }: Props) {
 
       {!data ? (
         <HeroSkeleton />
+      ) : pst?.kind === 'rest' && !data.today.taken ? (
+        <RestCircle day={pst.day} total={pst.total} caption={<Typography variant="body2" color="text.secondary">今日は飲まない日です</Typography>} />
+      ) : pst?.kind === 'paused' && !data.today.taken ? (
+        <PausedCircle />
       ) : data.today.taken ? (
         <TakenCircle
           takenAt={data.today.takenAt}
@@ -97,8 +149,11 @@ export default function PatientHome({ state, onChange }: Props) {
         <TakeButton onTake={take} />
       )}
 
+      {pst && pillActions && <PillCard state={pst} actions={pillActions} />}
+
       <Card sx={{ p: 1.5 }}>
         <Calendar
+          mark={calendarMark}
           month={cal.month}
           records={cal.records}
           loading={cal.loading}
@@ -111,6 +166,7 @@ export default function PatientHome({ state, onChange }: Props) {
         date={dayOpen}
         takenAt={dayOpen ? cal.records?.[dayOpen] : undefined}
         defaultTime={data?.times[0] ?? '09:00'}
+        note={dayOpen ? calendarMark(dayOpen) === '休薬' ? '休薬日です' : undefined : undefined}
         onClose={() => setDayOpen(null)}
         onSave={saveDay}
       />
@@ -124,6 +180,14 @@ export default function PatientHome({ state, onChange }: Props) {
           initialName={data.name}
           initialTimes={data.times}
           onCopied={() => setToast('コピーしました')}
+          pillSlot={
+            <PillSettings
+              pill={pill}
+              todayTaken={data.today.taken}
+              onSave={(p) => updatePill(p, '保存しました')}
+              onPause={() => (pill ? updatePill(pause(pill, fromDay), '服用お休みにしました') : Promise.resolve())}
+            />
+          }
           onSave={async (name, times) => {
             await api.update(state.userId, name, times)
             onChange({ ...state, name })
@@ -151,6 +215,7 @@ function SettingsDialog(props: {
   initialName: string
   initialTimes: string[]
   onCopied: () => void
+  pillSlot: React.ReactNode
   onSave: (name: string, times: string[]) => Promise<void>
   onReset: () => Promise<void>
 }) {
@@ -190,6 +255,7 @@ function SettingsDialog(props: {
           <Section title="通知する時刻">
             <TimesEditor times={times} onChange={setTimes} />
           </Section>
+          <Section title="ピル（フレックス）">{props.pillSlot}</Section>
           <Section title="通知">
             <NotificationSetting who={{ role: 'patient', userId: props.userId }} />
           </Section>
