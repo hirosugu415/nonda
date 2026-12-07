@@ -40,7 +40,7 @@ function validTimes(times: unknown): times is string[] {
 }
 
 function validPill(p: any): p is PillConfig {
-  const isDate = (v: unknown) => typeof v === 'string' && /^d{4}-d{2}-d{2}$/.test(v)
+  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   const isInt = (v: unknown) => Number.isInteger(v) && Math.abs(v as number) < 10_000
   return (
     p && typeof p === 'object' && isDate(p.runStart) && isInt(p.offset) && isInt(p.stock) &&
@@ -156,11 +156,11 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
       // 過去日（今日を含む）の記録・修正・削除。time が null なら削除
       const date = String(body.date ?? '')
       const today = jst(now).date
-      if (!/^d{4}-d{2}-d{2}$/.test(date) || date > today) throw new HttpError(400, '日付が不正です')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) throw new HttpError(400, '日付が不正です')
       let takenAt: string | null = null
       if (body.time != null) {
         const time = String(body.time)
-        if (!/^([01]d|2[0-3]):[0-5]d$/.test(time)) throw new HttpError(400, '時刻が不正です')
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new HttpError(400, '時刻が不正です')
         takenAt = new Date(`${date}T${time}:00+09:00`).toISOString()
       }
       return gas(env, 'setRecord', { userId: String(body.userId ?? ''), date, takenAt })
