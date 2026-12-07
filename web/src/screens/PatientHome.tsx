@@ -15,6 +15,7 @@ import Section from '../components/Section.tsx'
 import NotificationSetting from '../components/NotificationSetting.tsx'
 import TimesEditor, { normalizeTimes } from '../components/TimesEditor.tsx'
 import { HeroSkeleton, TakeButton, TakenCircle } from '../components/Hero.tsx'
+import DayDialog from '../components/DayDialog.tsx'
 
 type Props = { state: Extract<LocalState, { mode: 'patient' }>; onChange: (s: LocalState | null) => void }
 
@@ -24,6 +25,17 @@ export default function PatientHome({ state, onChange }: Props) {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string>()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [dayOpen, setDayOpen] = useState<string | null>(null)
+
+  // カレンダーから任意の日の記録を設定
+  const saveDay = async (date: string, time: string | null) => {
+    const r = await api.record(state.userId, date, time)
+    cal.patch(date, r.takenAt)
+    if (data && date === data.today.date) {
+      setData({ ...data, today: { ...data.today, taken: !!r.takenAt, takenAt: r.takenAt ?? undefined } })
+    }
+    setToast(r.takenAt ? '記録しました' : '記録を消しました')
+  }
 
   // 通知から開かれた場合はクエリを消しておく
   useEffect(() => {
@@ -86,8 +98,22 @@ export default function PatientHome({ state, onChange }: Props) {
       )}
 
       <Card sx={{ p: 1.5 }}>
-        <Calendar month={cal.month} records={cal.records} loading={cal.loading} onMonthChange={cal.setMonth} />
+        <Calendar
+          month={cal.month}
+          records={cal.records}
+          loading={cal.loading}
+          onMonthChange={cal.setMonth}
+          onDayClick={setDayOpen}
+        />
       </Card>
+
+      <DayDialog
+        date={dayOpen}
+        takenAt={dayOpen ? cal.records?.[dayOpen] : undefined}
+        defaultTime={data?.times[0] ?? '09:00'}
+        onClose={() => setDayOpen(null)}
+        onSave={saveDay}
+      />
 
       {data && (
         <SettingsDialog

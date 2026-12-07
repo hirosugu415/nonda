@@ -12,10 +12,12 @@ type Props = {
   records?: Record<string, string> // date -> takenAt
   loading?: boolean
   onMonthChange: (m: string) => void
+  /** 日付タップ（今日以前のみ呼ばれる）。未指定ならタップ不可 */
+  onDayClick?: (date: string) => void
 }
 
 /** TimeTree 風の月カレンダー。飲んだ日は薄く色付け＋時刻を表示 */
-export default function Calendar({ month, records, loading, onMonthChange }: Props) {
+export default function Calendar({ month, records, loading, onMonthChange, onDayClick }: Props) {
   const theme = useTheme()
   const today = todayJST()
   const [y, m] = month.split('-').map(Number)
@@ -90,7 +92,10 @@ export default function Calendar({ month, records, loading, onMonthChange }: Pro
           return (
             <Box
               key={c.date}
+              onClick={onDayClick && c.inMonth && !isFuture ? () => onDayClick(c.date) : undefined}
               sx={{
+                cursor: onDayClick && c.inMonth && !isFuture ? 'pointer' : 'default',
+                '&:active': onDayClick && c.inMonth && !isFuture ? { bgcolor: alpha(theme.palette.primary.main, 0.18) } : undefined,
                 minHeight: 62,
                 borderTop: `1px solid ${theme.palette.divider}`,
                 px: 0.5,

@@ -35,6 +35,9 @@ export const api = {
   status: (who: { userId: string } | { shareCode: string }) =>
     call<StatusResponse>('/api/status', who),
   take: (userId: string) => call<{ ok: true; takenAt: string }>('/api/take', { userId }),
+  /** 任意の日（今日以前）の記録を設定。time=null で削除 */
+  record: (userId: string, date: string, time: string | null) =>
+    call<{ ok: true; takenAt: string | null }>('/api/record', { userId, date, time }),
   untake: (userId: string) => call<{ ok: true }>('/api/untake', { userId }),
   subscribe: (
     who: { role: 'patient'; userId: string } | { role: 'family'; shareCode: string },
