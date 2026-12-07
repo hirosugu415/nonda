@@ -73,8 +73,12 @@ const vapidOf = (env: Env): VapidKeys => ({
 function cors(env: Env, req: Request): Record<string, string> {
   const allowed = env.ALLOWED_ORIGIN ?? '*'
   const origin = req.headers.get('Origin') ?? ''
+  // カンマ区切りで複数指定可。末尾 :* でポート番号を問わない（例 http://localhost:*）
+  const list = allowed.split(',').map((s) => s.trim())
+  const match = list.some((a) => a === origin || (a.endsWith(':*') && new RegExp(`^${a.slice(0, -2).replace(/[.]/g, '\\.')}(:\\d+)?$`).test(origin)))
   return {
-    'Access-Control-Allow-Origin': allowed === '*' ? '*' : allowed.split(',').map((s) => s.trim()).includes(origin) ? origin : allowed.split(',')[0],
+    'Access-Control-Allow-Origin': allowed === '*' ? '*' : match ? origin : list[0],
+    Vary: 'Origin',
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
