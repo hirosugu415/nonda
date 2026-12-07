@@ -4,4 +4,4 @@ dist/
 .dev.vars
 *.log
 .DS_Store
-SETUP.md
+SETUP.md*.tsbuildinfo
