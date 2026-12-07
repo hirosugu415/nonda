@@ -1,33 +1,34 @@
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, Snackbar, Stack, TextField, Typography,
+  Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Snackbar,
+  Stack, TextField, Typography,
 } from '@mui/material'
-import SettingsIcon from '@mui/icons-material/Settings'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
 import { api } from '../api.ts'
 import { useStatus } from '../useStatus.ts'
-import { formatDate, formatTime } from '../time.ts'
+import { useMonthRecords } from '../useMonthRecords.ts'
 import { unsubscribePush } from '../push.ts'
 import type { LocalState } from '../storage.ts'
-import HistoryList from '../components/HistoryList.tsx'
-import NotificationCard from '../components/NotificationCard.tsx'
+import Header from '../components/Header.tsx'
+import Calendar from '../components/Calendar.tsx'
+import Section from '../components/Section.tsx'
+import NotificationSetting from '../components/NotificationSetting.tsx'
 import TimesEditor, { normalizeTimes } from '../components/TimesEditor.tsx'
+import { HeroSkeleton, TakeButton, TakenCircle } from '../components/Hero.tsx'
 
 type Props = { state: Extract<LocalState, { mode: 'patient' }>; onChange: (s: LocalState | null) => void }
 
 export default function PatientHome({ state, onChange }: Props) {
-  const { data, setData, error, loading, reload } = useStatus({ userId: state.userId })
+  const { data, setData, error, reload } = useStatus({ userId: state.userId })
+  const cal = useMonthRecords({ userId: state.userId })
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string>()
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  // 通知から開かれた場合
+  // 通知から開かれた場合はクエリを消しておく
   useEffect(() => {
     const url = new URL(location.href)
-    if (url.searchParams.get('from') === 'notification') {
-      setToast('お薬の時間です')
+    if (url.searchParams.has('from')) {
       url.searchParams.delete('from')
       history.replaceState(null, '', url.toString())
     }
@@ -37,22 +38,25 @@ export default function PatientHome({ state, onChange }: Props) {
   const take = async () => {
     if (!data) return
     const before = data
-    const optimistic = { ...data.today, taken: true, takenAt: new Date().toISOString() }
-    setData({ ...data, today: optimistic, history: data.history.map((d) => (d.date === optimistic.date ? optimistic : d)) })
+    const takenAt = new Date().toISOString()
+    setData({ ...data, today: { ...data.today, taken: true, takenAt } })
+    cal.patch(data.today.date, takenAt)
     try {
       await api.take(state.userId)
     } catch (e) {
       setData(before)
+      cal.patch(before.today.date, null)
       setToast(`記録できませんでした：${(e as Error).message}`)
     }
   }
 
   const untake = async () => {
-    if (!confirm('今日の記録を取り消しますか？')) return
+    if (!data || !confirm('今日の記録を取り消しますか？')) return
     setBusy(true)
     try {
       await api.untake(state.userId)
-      await reload()
+      setData({ ...data, today: { ...data.today, taken: false, takenAt: undefined } })
+      cal.patch(data.today.date, null)
     } catch (e) {
       setToast((e as Error).message)
     } finally {
@@ -61,85 +65,39 @@ export default function PatientHome({ state, onChange }: Props) {
   }
 
   return (
-    <Stack spacing={2.5}>
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h5" sx={{ fontWeight: 800 }}>{state.name} さん</Typography>
-        <IconButton aria-label="設定" onClick={() => setSettingsOpen(true)}><SettingsIcon /></IconButton>
-      </Stack>
+    <Stack spacing={2}>
+      <Header title={`${state.name} さん`} onSettings={() => setSettingsOpen(true)} />
 
       {error && <Alert severity="error" action={<Button onClick={reload}>再読込</Button>}>{error}</Alert>}
 
-      <Card sx={{ textAlign: 'center' }}>
-        <CardContent sx={{ py: 4 }}>
-          {!data ? (
-            <CircularProgress />
-          ) : (
-            <Stack spacing={2} sx={{ alignItems: 'center' }}>
-              <Typography color="text.secondary">{formatDate(data.today.date)} のお薬</Typography>
-              {data.today.taken ? (
-                <>
-                  <CheckCircleIcon color="success" sx={{ fontSize: 120 }} />
-                  <Typography variant="h5" sx={{ fontWeight: 800 }}>今日は飲みました</Typography>
-                  <Typography color="text.secondary">{formatTime(data.today.takenAt)} に記録</Typography>
-                  <Button size="small" color="inherit" onClick={untake} disabled={busy}>記録を取り消す</Button>
-                </>
-              ) : (
-                <Button
-                  variant="contained"
-                  onClick={take}
-                  disabled={busy || loading}
-                  sx={{ width: 220, height: 220, borderRadius: '50%', fontSize: 40, boxShadow: 8 }}
-                >
-                  {busy ? <CircularProgress color="inherit" /> : '飲んだ！'}
-                </Button>
-              )}
-            </Stack>
-          )}
-        </CardContent>
+      {!data ? (
+        <HeroSkeleton />
+      ) : data.today.taken ? (
+        <TakenCircle
+          takenAt={data.today.takenAt}
+          footer={
+            <Button size="small" color="inherit" onClick={untake} disabled={busy} sx={{ color: 'text.secondary' }}>
+              記録を取り消す
+            </Button>
+          }
+        />
+      ) : (
+        <TakeButton onTake={take} />
+      )}
+
+      <Card sx={{ p: 1.5 }}>
+        <Calendar month={cal.month} records={cal.records} loading={cal.loading} onMonthChange={cal.setMonth} />
       </Card>
-
-      {data && (
-        <Card>
-          <CardContent>
-            <Typography gutterBottom sx={{ fontWeight: 700 }}>通知の時刻</Typography>
-            <Stack direction="row" spacing={1}>
-              {data.times.map((t, i) => <Chip key={t} label={`${i + 1}回目 ${t}`} />)}
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-
-      {data?.shareCode && (
-        <Card>
-          <CardContent>
-            <Typography sx={{ fontWeight: 700 }}>家族・彼氏との共有コード</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              相手のスマホで「家族・彼氏モード」を選び、このコードを入力してもらってください。
-            </Typography>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography variant="h4" sx={{ fontWeight: 800, letterSpacing: 4, fontFamily: 'monospace' }}>
-                {data.shareCode}
-              </Typography>
-              <IconButton
-                aria-label="コピー"
-                onClick={() => navigator.clipboard?.writeText(data.shareCode!).then(() => setToast('コピーしました'))}
-              >
-                <ContentCopyIcon />
-              </IconButton>
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-
-      <NotificationCard who={{ role: 'patient', userId: state.userId }} />
-      {data && <HistoryList history={data.history} />}
 
       {data && (
         <SettingsDialog
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
+          userId={state.userId}
+          shareCode={data.shareCode}
           initialName={data.name}
           initialTimes={data.times}
+          onCopied={() => setToast('コピーしました')}
           onSave={async (name, times) => {
             await api.update(state.userId, name, times)
             onChange({ ...state, name })
@@ -154,7 +112,7 @@ export default function PatientHome({ state, onChange }: Props) {
         />
       )}
 
-      <Snackbar open={!!toast} autoHideDuration={3000} onClose={() => setToast(undefined)} message={toast} />
+      <Snackbar open={!!toast} autoHideDuration={2500} onClose={() => setToast(undefined)} message={toast} />
     </Stack>
   )
 }
@@ -162,8 +120,11 @@ export default function PatientHome({ state, onChange }: Props) {
 function SettingsDialog(props: {
   open: boolean
   onClose: () => void
+  userId: string
+  shareCode?: string
   initialName: string
   initialTimes: string[]
+  onCopied: () => void
   onSave: (name: string, times: string[]) => Promise<void>
   onReset: () => Promise<void>
 }) {
@@ -193,28 +154,53 @@ function SettingsDialog(props: {
   }
 
   return (
-    <Dialog open={props.open} onClose={props.onClose} fullWidth>
-      <DialogTitle>設定</DialogTitle>
+    <Dialog open={props.open} onClose={props.onClose} fullWidth scroll="body">
+      <DialogTitle sx={{ fontWeight: 900 }}>設定</DialogTitle>
       <DialogContent>
-        <Stack spacing={2.5} sx={{ pt: 1 }}>
-          <TextField label="お名前" value={name} onChange={(e) => setName(e.target.value)} />
-          <Box>
-            <Typography gutterBottom sx={{ fontWeight: 700 }}>通知する時刻</Typography>
+        <Stack spacing={3} divider={<Divider flexItem />}>
+          <Section title="お名前">
+            <TextField fullWidth size="small" value={name} onChange={(e) => setName(e.target.value)} />
+          </Section>
+          <Section title="通知する時刻">
             <TimesEditor times={times} onChange={setTimes} />
-          </Box>
+          </Section>
+          <Section title="通知">
+            <NotificationSetting who={{ role: 'patient', userId: props.userId }} />
+          </Section>
+          {props.shareCode && (
+            <Section title="家族・彼氏との共有コード">
+              <Stack direction="row" sx={{ alignItems: 'center' }}>
+                <Typography sx={{ fontFamily: 'Outfit, monospace', fontWeight: 700, fontSize: 30, letterSpacing: '0.2em', flex: 1 }}>
+                  {props.shareCode}
+                </Typography>
+                <IconButton
+                  aria-label="コピー"
+                  onClick={() => navigator.clipboard?.writeText(props.shareCode!).then(props.onCopied)}
+                >
+                  <ContentCopyRoundedIcon />
+                </IconButton>
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                相手のアプリで「家族・彼氏モード」を選び、このコードを入力してもらってください。
+              </Typography>
+            </Section>
+          )}
           {error && <Alert severity="error">{error}</Alert>}
-          <Button
-            color="error"
-            onClick={() => {
-              if (confirm('この端末の設定を初期化して最初の画面に戻りますか？（スプレッドシートの記録は残ります）')) props.onReset()
-            }}
-          >
-            この端末の設定を初期化
-          </Button>
+          <Box>
+            <Button
+              color="error"
+              size="small"
+              onClick={() => {
+                if (confirm('この端末の設定を初期化して最初の画面に戻りますか？（スプレッドシートの記録は残ります）')) props.onReset()
+              }}
+            >
+              この端末の設定を初期化
+            </Button>
+          </Box>
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={props.onClose}>キャンセル</Button>
+      <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <Button onClick={props.onClose} color="inherit">閉じる</Button>
         <Button variant="contained" onClick={save} disabled={busy}>保存</Button>
       </DialogActions>
     </Dialog>
