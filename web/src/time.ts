@@ -13,3 +13,21 @@ export function formatDate(ymd: string) {
   const w = '日月火水木金土'[date.getUTCDay()]
   return `${m}/${d}(${w})`
 }
+
+/** 日本時間の今日 YYYY-MM-DD */
+export function todayJST() {
+  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+}
+
+/** YYYY-MM を n か月ずらす */
+export function shiftMonth(month: string, n: number) {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + n, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** ISO → 日本時間の HH:MM */
+export function hhmm(iso?: string) {
+  if (!iso) return ''
+  return new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(11, 16)
+}

@@ -44,3 +44,9 @@ export const api = {
   testPush: (subscription: PushSubscriptionJSON) =>
     call<{ ok: true }>('/api/test-push', { subscription }),
 }
+
+export const monthApi = {
+  /** 指定月（YYYY-MM）の記録 { 'YYYY-MM-DD': takenAt(ISO) } */
+  get: (who: { userId: string } | { shareCode: string }, month: string) =>
+    call<{ month: string; records: Record<string, string> }>('/api/month', { ...who, month }),
+}
