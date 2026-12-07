@@ -3,11 +3,12 @@
  * Cloudflare Worker からだけ呼ばれる想定。合言葉（SECRET）で保護しています。
  *
  * 初回だけ: エディタ上部の関数選択で「setup」を選んで ▷実行 してください。
+ * （コードを更新して列が増えたときも、もう一度 setup を実行すれば見出しが追加されます。データは消えません）
  */
 
 var TZ = 'Asia/Tokyo';
 var SHEETS = {
-  users: ['userId', 'name', 'times', 'shareCode', 'createdAt', 'updatedAt'],
+  users: ['userId', 'name', 'times', 'shareCode', 'createdAt', 'updatedAt', 'pill'],
   subscriptions: ['endpoint', 'role', 'targetUserId', 'subscription', 'createdAt'],
   logs: ['date', 'userId', 'name', 'takenAt', 'takenAtJST'],
 };
@@ -84,6 +85,7 @@ var ACTIONS = {
       name: u.name,
       times: splitTimes_(u.times),
       shareCode: req.userId ? u.shareCode : undefined,
+      pill: parsePill_(u.pill),
       records: records,
     };
   },
@@ -96,6 +98,29 @@ var ACTIONS = {
       var jstText = Utilities.formatDate(new Date(req.takenAt), TZ, 'yyyy-MM-dd HH:mm:ss');
       append_('logs', { date: req.date, userId: u.userId, name: u.name, takenAt: req.takenAt, takenAtJST: jstText });
       return { ok: true, takenAt: req.takenAt };
+    });
+  },
+
+  /** 任意の日の記録を設定（takenAt が空なら削除）。過去日の記録・修正用 */
+  setRecord: function (req) {
+    return withLock_(function () {
+      var u = findUser_({ userId: req.userId });
+      var rows = readAll_('logs').filter(function (l) { return l.userId === u.userId && l.date === req.date; });
+      deleteRows_('logs', rows.map(function (r) { return r._row; }));
+      if (req.takenAt) {
+        var jstText = Utilities.formatDate(new Date(req.takenAt), TZ, 'yyyy-MM-dd HH:mm:ss');
+        append_('logs', { date: req.date, userId: u.userId, name: u.name, takenAt: req.takenAt, takenAtJST: jstText });
+      }
+      return { ok: true, takenAt: req.takenAt || null };
+    });
+  },
+
+  /** ピル（シート・休薬・お休み）設定の保存 */
+  setPill: function (req) {
+    return withLock_(function () {
+      var u = findUser_({ userId: req.userId });
+      updateRow_('users', u._row, { pill: req.pill ? JSON.stringify(req.pill) : '', updatedAt: isoNow_() });
+      return { ok: true, pill: req.pill || null };
     });
   },
 
@@ -137,7 +162,7 @@ var ACTIONS = {
     var takenToday = {};
     readAll_('logs').forEach(function (l) { if (l.date === req.date) takenToday[l.userId] = true; });
     var users = readAll_('users').map(function (u) {
-      return { userId: u.userId, name: u.name, times: splitTimes_(u.times), taken: !!takenToday[u.userId] };
+      return { userId: u.userId, name: u.name, times: splitTimes_(u.times), taken: !!takenToday[u.userId], pill: parsePill_(u.pill) };
     });
     var subs = readAll_('subscriptions').map(function (s) {
       return { role: s.role, targetUserId: s.targetUserId, endpoint: s.endpoint, subscription: JSON.parse(s.subscription) };
@@ -206,6 +231,11 @@ function findUser_(q) {
   })[0];
   if (!u) throw { status: 404, message: q.userId ? 'ユーザーが見つかりません' : '共有コードが見つかりません' };
   return u;
+}
+
+function parsePill_(s) {
+  if (!s) return null;
+  try { return JSON.parse(s); } catch (e) { return null; }
 }
 
 function splitTimes_(s) {
