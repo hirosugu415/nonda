@@ -27,7 +27,6 @@ type Props = { state: Extract<LocalState, { mode: 'patient' }>; onChange: (s: Lo
 export default function PatientHome({ state, onChange }: Props) {
   const { data, setData, error, reload } = useStatus({ userId: state.userId })
   const cal = useMonthRecords({ userId: state.userId })
-  const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dayOpen, setDayOpen] = useState<string | null>(null)
@@ -38,19 +37,16 @@ export default function PatientHome({ state, onChange }: Props) {
   // 今日すでに飲んでいれば、休薬・お休みは明日から
   const fromDay = data?.today.taken ? addDays(today, 1) : today
 
-  // ピル設定の更新（楽観的）
+  // ピル設定の更新（楽観的：画面はすぐ変え、通信は裏で。失敗したら元に戻す）
   const updatePill = async (next: PillConfig | null, msg?: string) => {
     if (!data) return
     const before = data
     setData({ ...data, pill: next })
-    try {
-      await api.setPill(state.userId, next)
-      if (msg) setToast(msg)
-    } catch (e) {
+    if (msg) setToast(msg)
+    api.setPill(state.userId, next).catch((e) => {
       setData(before)
       setToast(`保存できませんでした：${(e as Error).message}`)
-      throw e
-    }
+    })
   }
 
   const pillActions = pill && {
@@ -76,13 +72,21 @@ export default function PatientHome({ state, onChange }: Props) {
   }
 
   // カレンダーから任意の日の記録を設定
+  // （楽観的：ダイアログはすぐ閉じ、通信は裏で。失敗したら元に戻す）
   const saveDay = async (date: string, time: string | null) => {
-    const r = await api.record(state.userId, date, time)
-    cal.patch(date, r.takenAt)
-    if (data && date === data.today.date) {
-      setData({ ...data, today: { ...data.today, taken: !!r.takenAt, takenAt: r.takenAt ?? undefined } })
-    }
-    setToast(r.takenAt ? '記録しました' : '記録を消しました')
+    const prev = cal.records?.[date] ?? null
+    const takenAt = time ? new Date(`${date}T${time}:00+09:00`).toISOString() : null
+    const isToday = !!data && date === data.today.date
+    const applyToday = (t: string | null) =>
+      setData((d) => (d ? { ...d, today: { ...d.today, taken: !!t, takenAt: t ?? undefined } } : d))
+    cal.patch(date, takenAt)
+    if (isToday) applyToday(takenAt)
+    setToast(takenAt ? '記録しました' : '記録を消しました')
+    api.record(state.userId, date, time).catch((e) => {
+      cal.patch(date, prev)
+      if (isToday) applyToday(prev)
+      setToast(`保存できませんでした：${(e as Error).message}`)
+    })
   }
 
   // 通知から開かれた場合はクエリを消しておく
@@ -112,16 +116,14 @@ export default function PatientHome({ state, onChange }: Props) {
 
   const untake = async () => {
     if (!data || !confirm('今日の記録を取り消しますか？')) return
-    setBusy(true)
-    try {
-      await api.untake(state.userId)
-      setData({ ...data, today: { ...data.today, taken: false, takenAt: undefined } })
-      cal.patch(data.today.date, null)
-    } catch (e) {
-      setToast((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
+    const before = data
+    setData({ ...data, today: { ...data.today, taken: false, takenAt: undefined } })
+    cal.patch(data.today.date, null)
+    api.untake(state.userId).catch((e) => {
+      setData(before)
+      cal.patch(before.today.date, before.today.takenAt ?? null)
+      setToast(`取り消せませんでした：${(e as Error).message}`)
+    })
   }
 
   return (
@@ -140,7 +142,7 @@ export default function PatientHome({ state, onChange }: Props) {
         <TakenCircle
           takenAt={data.today.takenAt}
           caption={
-            <Button size="small" color="inherit" onClick={untake} disabled={busy} sx={{ color: 'text.secondary' }}>
+            <Button size="small" color="inherit" onClick={untake} sx={{ color: 'text.secondary' }}>
               記録を取り消す
             </Button>
           }
@@ -189,10 +191,16 @@ export default function PatientHome({ state, onChange }: Props) {
             />
           }
           onSave={async (name, times) => {
-            await api.update(state.userId, name, times)
+            // 楽観的：すぐ反映して閉じ、通信は裏で。失敗したら元に戻す
+            const before = data
+            setData({ ...data, name, times })
             onChange({ ...state, name })
-            await reload()
             setToast('保存しました')
+            api.update(state.userId, name, times).catch((e) => {
+              setData(before)
+              onChange({ ...state, name: before.name })
+              setToast(`保存できませんでした：${(e as Error).message}`)
+            })
           }}
           onReset={async () => {
             const endpoint = await unsubscribePush().catch(() => null)
