@@ -33,19 +33,17 @@ export default function PatientHome({ state, onChange }: Props) {
     }
   }, [])
 
+  // 楽観的更新：押した瞬間に画面を「飲んだ」にし、通信は裏で行う（失敗したら元に戻す）
   const take = async () => {
-    setBusy(true)
+    if (!data) return
+    const before = data
+    const optimistic = { ...data.today, taken: true, takenAt: new Date().toISOString() }
+    setData({ ...data, today: optimistic, history: data.history.map((d) => (d.date === optimistic.date ? optimistic : d)) })
     try {
-      const { takenAt } = await api.take(state.userId)
-      if (data) {
-        const today = { ...data.today, taken: true, takenAt }
-        setData({ ...data, today, history: data.history.map((d) => (d.date === today.date ? today : d)) })
-      }
-      setToast('記録しました。おつかれさま！')
+      await api.take(state.userId)
     } catch (e) {
-      setToast((e as Error).message)
-    } finally {
-      setBusy(false)
+      setData(before)
+      setToast(`記録できませんでした：${(e as Error).message}`)
     }
   }
 
