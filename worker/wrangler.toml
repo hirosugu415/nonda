@@ -1,0 +1,14 @@
+name = "nonda-worker"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# 5分おきに通知チェック（無料プランで使えます）
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# GitHub Pages の URL（CORS 用）。例: "https://yourname.github.io"   "*" なら全て許可
+ALLOWED_ORIGIN = "*"
+
+# 以下は「シークレット」として wrangler secret put で登録します（ここには書かない）
+# GAS_URL, GAS_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT

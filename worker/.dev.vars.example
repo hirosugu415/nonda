@@ -1,0 +1,6 @@
+# ローカルで wrangler dev するときは、このファイルを .dev.vars にコピーして値を入れる
+GAS_URL=https://script.google.com/macros/s/XXXXXXXX/exec
+GAS_SECRET=your-long-random-secret
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:you@example.com
