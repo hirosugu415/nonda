@@ -28,7 +28,7 @@ export default function ModeSelect({ onSelect }: { onSelect: (m: 'patient' | 'fa
           <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'center', py: 3 }}>
             <FavoriteIcon color="secondary" sx={{ fontSize: 48 }} />
             <Box>
-              <Typography variant="h6">家族・彼氏モード</Typography>
+              <Typography variant="h6">パートナーモード</Typography>
               <Typography variant="body2" color="text.secondary">
                 見守る人用。飲んだか確認でき、飲み忘れていたら通知が届きます
               </Typography>

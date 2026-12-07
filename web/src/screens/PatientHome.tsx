@@ -268,7 +268,7 @@ function SettingsDialog(props: {
             <NotificationSetting who={{ role: 'patient', userId: props.userId }} />
           </Section>
           {props.shareCode && (
-            <Section title="家族・彼氏との共有コード">
+            <Section title="パートナーとの共有コード">
               <Stack direction="row" sx={{ alignItems: 'center' }}>
                 <Typography sx={{ fontFamily: 'Outfit, monospace', fontWeight: 700, fontSize: 30, letterSpacing: '0.2em', flex: 1 }}>
                   {props.shareCode}
@@ -281,7 +281,7 @@ function SettingsDialog(props: {
                 </IconButton>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                相手のアプリで「家族・彼氏モード」を選び、このコードを入力してもらってください。
+                相手のアプリで「パートナーモード」を選び、このコードを入力してもらってください。
               </Typography>
             </Section>
           )}

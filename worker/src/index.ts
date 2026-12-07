@@ -228,7 +228,7 @@ async function runSchedule(scheduledTime: number, env: Env) {
       if (diff >= CRON_INTERVAL_MIN) return // この回の対象ではない
       const n = i + 1
       for (const s of state.subs.filter((x) => x.targetUserId === user.userId)) {
-        // 家族・彼氏への通知は2回目の時刻から
+        // パートナーへの通知は2回目の時刻から
         if (s.role === 'family' && n < 2) continue
         const payload =
           s.role === 'patient'

@@ -44,7 +44,7 @@ export default function FamilySetup({ onDone, onBack }: { onDone: (s: LocalState
   return (
     <Stack spacing={3}>
       <Button startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ alignSelf: 'flex-start' }}>戻る</Button>
-      <Typography variant="h5" sx={{ fontWeight: 800 }}>家族・彼氏モード</Typography>
+      <Typography variant="h5" sx={{ fontWeight: 800 }}>パートナーモード</Typography>
       <Card>
         <CardContent>
           <Stack spacing={2}>
