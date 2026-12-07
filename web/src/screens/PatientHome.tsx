@@ -75,7 +75,7 @@ export default function PatientHome({ state, onChange }: Props) {
       ) : data.today.taken ? (
         <TakenCircle
           takenAt={data.today.takenAt}
-          footer={
+          caption={
             <Button size="small" color="inherit" onClick={untake} disabled={busy} sx={{ color: 'text.secondary' }}>
               記録を取り消す
             </Button>
