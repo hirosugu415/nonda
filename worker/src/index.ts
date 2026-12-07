@@ -161,7 +161,7 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
     case '/api/test-push': {
       const sub = body.subscription as PushSubscriptionJSON | undefined
       if (!sub?.endpoint || !sub.keys) throw new HttpError(400, '購読情報が不正です')
-      const r = await sendPush(sub, { title: 'テスト通知', body: '通知は正しく届いています 👍', url: './' }, vapidOf(env))
+      const r = await sendPush(sub, { title: 'テスト通知', body: '通知は正しく届いています', url: './' }, vapidOf(env))
       if (!r.ok) throw new HttpError(502, `通知の送信に失敗しました (${r.status}) ${r.text}`)
       return { ok: true }
     }
@@ -200,14 +200,14 @@ async function runSchedule(scheduledTime: number, env: Env) {
         const payload =
           s.role === 'patient'
             ? {
-                title: n === 1 ? 'お薬の時間です 💊' : `お薬まだ飲んでいません（${n}回目）`,
-                body: 'タップして「飲んだ」を記録しましょう',
+                title: n === 1 ? 'リマインダー' : `リマインダー（${n}回目）`,
+                body: '今日のチェックがまだです',
                 url: './?from=notification',
                 tag: `nonda-${date}`,
               }
             : {
-                title: `まだ${user.name}さんが飲んでいません`,
-                body: `${t}（${n}回目の通知）の時点で記録がありません`,
+                title: `まだ${user.name}さんのチェックがありません`,
+                body: `${t}（${n}回目）の時点で記録がありません`,
                 url: './',
                 tag: `nonda-family-${user.userId}-${date}`,
               }
