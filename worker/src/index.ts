@@ -2,6 +2,7 @@
 // ・PWA からの API リクエストを Google Apps Script（スプレッドシート）へ中継
 // ・5分おきの Cron で、通知時刻になった人に「まだ飲んでいなければ」プッシュ通知
 import { sendPush, type PushSubscriptionJSON, type VapidKeys } from './webpush.ts'
+import { isNoDoseDay, type PillConfig } from '../../shared/pill.ts'
 
 export interface Env {
   GAS_URL: string
@@ -35,6 +36,17 @@ function validTimes(times: unknown): times is string[] {
     times.length <= 3 &&
     times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) && toMinutes(t) % 5 === 0) &&
     new Set(times).size === times.length
+  )
+}
+
+function validPill(p: any): p is PillConfig {
+  const isDate = (v: unknown) => typeof v === 'string' && /^d{4}-d{2}-d{2}$/.test(v)
+  const isInt = (v: unknown) => Number.isInteger(v) && Math.abs(v as number) < 10_000
+  return (
+    p && typeof p === 'object' && isDate(p.runStart) && isInt(p.offset) && isInt(p.stock) &&
+    (p.breakStart === undefined || isDate(p.breakStart)) &&
+    (p.pausedFrom === undefined || isDate(p.pausedFrom)) &&
+    (p.beforeBreak === undefined || (isDate(p.beforeBreak.runStart) && isInt(p.beforeBreak.offset) && isInt(p.beforeBreak.stock)))
   )
 }
 
@@ -109,7 +121,7 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
 
     case '/api/status': {
       const who = body.userId ? { userId: String(body.userId) } : { shareCode: String(body.shareCode ?? '').toUpperCase() }
-      const r = await gas<{ name: string; times: string[]; shareCode?: string; records: Record<string, string> }>(
+      const r = await gas<{ name: string; times: string[]; shareCode?: string; pill?: PillConfig | null; records: Record<string, string> }>(
         env,
         'status',
         { ...who, dates: recentDates(now, 7) },
@@ -119,7 +131,7 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
         taken: !!r.records[date],
         takenAt: r.records[date] || undefined,
       }))
-      return { ok: true, name: r.name, times: r.times, shareCode: r.shareCode, today: history[0], history }
+      return { ok: true, name: r.name, times: r.times, shareCode: r.shareCode, pill: r.pill ?? null, today: history[0], history }
     }
 
     case '/api/month': {
@@ -138,6 +150,26 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
       const takenAt = new Date(now).toISOString()
       const r = await gas<{ takenAt: string }>(env, 'take', { userId: String(body.userId ?? ''), date: jst(now).date, takenAt })
       return { ok: true, takenAt: r.takenAt }
+    }
+
+    case '/api/record': {
+      // 過去日（今日を含む）の記録・修正・削除。time が null なら削除
+      const date = String(body.date ?? '')
+      const today = jst(now).date
+      if (!/^d{4}-d{2}-d{2}$/.test(date) || date > today) throw new HttpError(400, '日付が不正です')
+      let takenAt: string | null = null
+      if (body.time != null) {
+        const time = String(body.time)
+        if (!/^([01]d|2[0-3]):[0-5]d$/.test(time)) throw new HttpError(400, '時刻が不正です')
+        takenAt = new Date(`${date}T${time}:00+09:00`).toISOString()
+      }
+      return gas(env, 'setRecord', { userId: String(body.userId ?? ''), date, takenAt })
+    }
+
+    case '/api/pill': {
+      const pill = body.pill as PillConfig | null
+      if (pill !== null && !validPill(pill)) throw new HttpError(400, 'ピル設定が不正です')
+      return gas(env, 'setPill', { userId: String(body.userId ?? ''), pill })
     }
 
     case '/api/untake':
@@ -175,7 +207,7 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
 
 // ---------- 定期通知 ----------
 interface CronState {
-  users: { userId: string; name: string; times: string[]; taken: boolean }[]
+  users: { userId: string; name: string; times: string[]; taken: boolean; pill?: PillConfig | null }[]
   subs: { role: 'patient' | 'family'; targetUserId: string; endpoint: string; subscription: PushSubscriptionJSON }[]
 }
 
@@ -189,6 +221,7 @@ async function runSchedule(scheduledTime: number, env: Env) {
 
   for (const user of state.users) {
     if (user.taken) continue
+    if (isNoDoseDay(user.pill, date)) continue // 休薬中・服用お休み中は通知しない
     const sorted = [...user.times].sort()
     sorted.forEach((t, i) => {
       const diff = (minutes - toMinutes(t) + 1440) % 1440
