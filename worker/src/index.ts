@@ -118,6 +118,18 @@ async function handleApi(req: Request, env: Env): Promise<unknown> {
       return { ok: true, name: r.name, times: r.times, shareCode: r.shareCode, today: history[0], history }
     }
 
+    case '/api/month': {
+      // カレンダー用：指定月（YYYY-MM）の記録
+      const month = String(body.month ?? '')
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, '月の指定が不正です')
+      const [y, m] = month.split('-').map(Number)
+      const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
+      const dates = Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)
+      const who = body.userId ? { userId: String(body.userId) } : { shareCode: String(body.shareCode ?? '').toUpperCase() }
+      const r = await gas<{ records: Record<string, string> }>(env, 'status', { ...who, dates })
+      return { ok: true, month, records: r.records }
+    }
+
     case '/api/take': {
       const takenAt = new Date(now).toISOString()
       const r = await gas<{ takenAt: string }>(env, 'take', { userId: String(body.userId ?? ''), date: jst(now).date, takenAt })
